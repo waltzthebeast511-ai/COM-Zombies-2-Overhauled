@@ -11,12 +11,14 @@ jobs:
       - name: Verify Unity credentials
         env:
           UNITY_USERNAME: ${{ secrets.UNITY_USERNAME }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         shell: pwsh
         run: |
-          if (-not $env:UNITY_LICENSE -and (-not $env:UNITY_USERNAME -or -not $env:UNITY_PASSWORD)) {
-            throw "Configure UNITY_LICENSE or both UNITY_USERNAME and UNITY_PASSWORD in repository Actions secrets."
+          $username = if ($env:UNITY_USERNAME) { $env:UNITY_USERNAME } else { $env:UNITY_EMAIL }
+          if (-not $env:UNITY_LICENSE -and (-not $username -or -not $env:UNITY_PASSWORD)) {
+            throw "Configure UNITY_LICENSE or UNITY_EMAIL/UNITY_PASSWORD (or UNITY_USERNAME/UNITY_PASSWORD) in repository Actions secrets."
           }
       - uses: buildalon/unity-setup@v3
         with:
@@ -28,7 +30,7 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
         with:
           license: Personal
-          username: ${{ secrets.UNITY_USERNAME }}
+          username: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
           password: ${{ secrets.UNITY_PASSWORD }}
       - uses: buildalon/unity-action@v4
         with:
