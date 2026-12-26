@@ -11,6 +11,7 @@ jobs:
       - uses: davidmfinol/setup-unity@master
         with:
           unity-version: 2021.3.12f1
+          unity-version-changeset: 8af3c3e441b1
           unity-modules: android
       - uses: kuler90/activate-unity@v1
         with:
