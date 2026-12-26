@@ -8,16 +8,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - uses: game-ci/unity-builder@v4
-        env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+      - uses: kuler90/setup-unity@v1
         with:
-          targetPlatform: Android
-          unityVersion: 2021.3.12f1
-          allowDirtyBuild: true
+          unity-version: 2021.3.12f1
+          unity-modules: android
+      - uses: kuler90/activate-unity@v1
+        with:
+          unity-username: ${{ secrets.UNITY_EMAIL }}
+          unity-password: ${{ secrets.UNITY_PASSWORD }}
+      - uses: kuler90/build-unity@v1
+        with:
+          build-target: Android
+          build-path: ./build.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Build
-          path: build
+          path: build.apk
