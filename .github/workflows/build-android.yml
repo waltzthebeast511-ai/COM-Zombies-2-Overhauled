@@ -10,6 +10,7 @@ jobs:
           lfs: true
       - uses: buildalon/unity-setup@v3
         with:
+          version-file: None
           unity-version: 2021.3.12f1 (8af3c3e441b1)
           build-targets: Android
       - uses: buildalon/activate-unity-license@v3
