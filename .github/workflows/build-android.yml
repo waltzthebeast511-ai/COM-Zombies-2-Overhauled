@@ -15,7 +15,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: Android
-          unityVersion: 2017.4.40f1
+          unityVersion: 2021.3.12f1
           allowDirtyBuild: true
       - uses: actions/upload-artifact@v4
         with:
