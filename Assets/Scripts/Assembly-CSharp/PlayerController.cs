@@ -160,7 +160,7 @@ public class PlayerController : ObjectController
 
 	protected Shader diffuse_shader;
 
-    protected Shader alpha_shader;
+	protected Shader alpha_shader;
 
 	protected bool is_rebirth_buff;
 
@@ -330,7 +330,7 @@ public class PlayerController : ObjectController
 		combo_buff_obj.SetActive(false);
 		StopBaseBallEff();
 		diffuse_shader = Shader.Find("Mobile/Diffuse");
-        alpha_shader = Shader.Find("Triniti/Character/COL_AB");
+		alpha_shader = Shader.Find("Triniti/Character/COL_AB");
 		if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop)
 		{
 			tnetObj = TNetConnection.Connection;
@@ -339,34 +339,28 @@ public class PlayerController : ObjectController
 		is_myself = true;
 	}
 
-    protected override void Start()
-    {
-        GameSceneController.Instance.player_controller = this;
+	protected override void Start()
+	{
+		GameSceneController.Instance.player_controller = this;
+		//if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop)
+		//{
+		//	tnet_user = tnetObj.Myself;
+		//	base.gameObject.GetComponent<NetworkTransformSender>().StartSendTransform();
+		//	player_id = new PlayerID(avatar_data.avatar_type, avatar_data.avatar_state, GameData.Instance.NickName, tnet_user.Id);
+		//}
+		//else if (GameData.Instance.cur_game_type == GameData.GamePlayType.Normal)
+		//{
+			tnet_user = new TNetUser(0, string.Empty);
+			player_id = new PlayerID(avatar_data.avatar_type, avatar_data.avatar_state, GameData.Instance.NickName, 0);
+		//}
+		GameSceneController.Instance.Player_Set.Add(tnet_user, this);
+		GameSceneController.Instance.Player_damage_Set.Add(player_id, 0f);
+		Fire_Light_Wall.enabled = false;
+		Fire_Light_Player.enabled = false;
+		controller_type = ControllerType.Player;
+	}
 
-        tnet_user = new TNetUser(0, string.Empty);
-
-        string nick = GameData.Instance.NickName;
-        player_id = new PlayerID(avatar_data.avatar_type, avatar_data.avatar_state, nick, 0);
-
-        gameObject.name = nick;
-
-        if (!GameSceneController.Instance.Player_Set.ContainsKey(tnet_user))
-        {
-            GameSceneController.Instance.Player_Set.Add(tnet_user, this);
-        }
-
-        // Add the player to the damage dictionary
-        if (!GameSceneController.Instance.Player_damage_Set.ContainsKey(player_id))
-        {
-            GameSceneController.Instance.Player_damage_Set.Add(player_id, 0f);
-        }
-
-        Fire_Light_Wall.enabled = false;
-        Fire_Light_Player.enabled = false;
-        controller_type = ControllerType.Player;
-    }
-
-    protected override void Update()
+	protected override void Update()
 	{
 		if (Time.deltaTime == 0f || Time.timeScale == 0f)
 		{
@@ -410,15 +404,7 @@ public class PlayerController : ObjectController
 				value.Dologic(Time.deltaTime);
 			}
 		}
-        if (queued_fire_state != null && fire_state != null)
-        {
-            var reloadState = fire_state as PlayerReloadState;
-            if (reloadState == null || reloadState.CanInterrupt())
-            {
-                SetFireState(queued_fire_state);
-            }
-        }
-    }
+	}
 
 	public void CheckFireWeapon()
 	{
@@ -515,39 +501,36 @@ public class PlayerController : ObjectController
 		}
 	}
 
-    private PlayerState queued_fire_state;
+	public virtual void SetFireState(PlayerState state)
+	{
+		if (fire_state == null)
+		{
+			last_fire_state = state;
+			fire_state = state;
+			fire_state.OnEnterState();
+			//if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop && tnetObj != null)
+			//{
+			//	SFSObject sFSObject = new SFSObject();
+			//	sFSObject.PutShort("data", (short)fire_state.GetStateType());
+			//	tnetObj.Send(new SetUserVariableRequest(TNetUserVarType.PlayerFireState, sFSObject));
+			//}
+		}
+		else if (fire_state != null && fire_state.GetStateType() != state.GetStateType())
+		{
+			last_fire_state = fire_state;
+			fire_state.OnExitState();
+			fire_state = state;
+			fire_state.OnEnterState();
+			//if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop && tnetObj != null)
+			//{
+			//	SFSObject sFSObject2 = new SFSObject();
+			//	sFSObject2.PutShort("data", (short)fire_state.GetStateType());
+			//	tnetObj.Send(new SetUserVariableRequest(TNetUserVarType.PlayerFireState, sFSObject2));
+			//}
+		}
+	}
 
-    public virtual void SetFireState(PlayerState state)
-    {
-        if (fire_state == null)
-        {
-            last_fire_state = state;
-            fire_state = state;
-            fire_state.OnEnterState();
-        }
-        else if (fire_state.GetStateType() != state.GetStateType())
-        {
-            var canInterrupt = true;
-            var reloadState = fire_state as PlayerReloadState;
-            if (reloadState != null)
-                canInterrupt = reloadState.CanInterrupt();
-
-            if (!canInterrupt)
-            {
-                Debug.Log("State change denied, queuing new state: " + state.GetStateType());
-                queued_fire_state = state;
-                return;
-            }
-
-            last_fire_state = fire_state;
-            fire_state.OnExitState();
-            fire_state = state;
-            fire_state.OnEnterState();
-            queued_fire_state = null; // clear after applying
-        }
-    }
-
-    public virtual void SetAvatarData(AvatarData data)
+	public virtual void SetAvatarData(AvatarData data)
 	{
 		avatar_data = data;
 		avatar_data.ResetData();
@@ -788,7 +771,7 @@ public class PlayerController : ObjectController
 
 	public virtual bool CouldUseSecondaryWeapon()
 	{
-		return true;
+		return false;
 	}
 
 	public void ResetFireInterval()
@@ -803,6 +786,7 @@ public class PlayerController : ObjectController
 			return;
 		}
 		avatar_data.Injured(damage);
+		ShowPlayerHitBlood(hit_point, hit_normal);
 		//if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop && damage > 0f && tnetObj != null)
 		//{
 		//	SFSArray sFSArray = new SFSArray();
@@ -831,7 +815,7 @@ public class PlayerController : ObjectController
 		UpdateHpBar();
 		GameSceneController.Instance.screen_blood.OnInjured();
 		EnemyController enemyController = controller as EnemyController;
-		if (enemyController != null && (enemyController.IsBoss || enemyController.enemy_data.enemy_type == EnemyType.E_HALLOWEEN_SUB || enemyController.enemy_data.enemy_type == EnemyType.E_HALLOWEEN_SUB_E))
+		if (enemyController != null && (enemyController.IsBoss || enemyController.enemy_data.enemy_type == EnemyType.E_HALLOWEEN_SUB))
 		{
 			GameSceneController.Instance.boss_screen_blood1.OnInjured(true);
 			GameSceneController.Instance.main_camera.StartCommonShake();
@@ -839,20 +823,126 @@ public class PlayerController : ObjectController
 		}
 	}
 
-    public void SetPlayerDeadState()
-    {
-        move_state = DEAD_STATE;
-        fire_state = DEAD_STATE;
-    }
+	public override void OnDead(float damage, WeaponController weapon, ObjectController controller, Vector3 hit_point, Vector3 hit_normal)
+	{
+		StopFire();
+		StartCoroutine(PlayerDeathBloodFountain());
+		GameSceneController.Instance.OnKeyManDead(this);
+	}
 
-    public override void OnDead(float damage, WeaponController weapon, ObjectController controller, Vector3 hit_point, Vector3 hit_normal)
-    {
-        StopFire();
-        SetPlayerDeadState();
-        GameSceneController.Instance.OnKeyManDead(this);
-    }
+	// BLOOD mod: blood burst from the player's body + hurt flinch when hit.
+	private float last_hit_blood_time;
 
-    public virtual void CheckHit()
+	private void ShowPlayerHitBlood(Vector3 hit_point, Vector3 hit_normal)
+	{
+		if (Time.time - last_hit_blood_time < 0.25f)
+		{
+			return;
+		}
+		last_hit_blood_time = Time.time;
+		Vector3 pos = hit_point;
+		if (pos == Vector3.zero)
+		{
+			pos = base.transform.position + Vector3.up * 0.9f;
+		}
+		Vector3 normal = hit_normal;
+		if (normal == Vector3.zero)
+		{
+			normal = -base.transform.forward;
+		}
+		if (GameSceneController.Instance.blood_pool != null)
+		{
+			GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(pos, Quaternion.LookRotation(normal));
+		}
+		if (avatar_data.cur_hp > 0f && GOTHIT_STATE != null)
+		{
+			SetFireState(GOTHIT_STATE);
+		}
+		StartCoroutine(PlayerHitFlinch());
+	}
+
+	private IEnumerator PlayerHitFlinch()
+	{
+		Quaternion orig = base.transform.rotation;
+		float t = 0f;
+		while (t < 0.18f)
+		{
+			t += Time.deltaTime;
+			float tilt = Mathf.Sin(t / 0.18f * Mathf.PI) * 10f;
+			base.transform.rotation = orig * Quaternion.Euler(-tilt, 0f, tilt * 0.5f);
+			yield return null;
+		}
+		base.transform.rotation = orig;
+	}
+
+	// BLOOD mod: on death the head pops off and blood fountains from the neck.
+	private IEnumerator PlayerDeathBloodFountain()
+	{
+		Transform head = FindPlayerHead();
+		Vector3 neck_pos = base.transform.position + Vector3.up * 1.35f;
+		if (head != null)
+		{
+			neck_pos = head.position;
+			head.SetParent(null, true);
+			StartCoroutine(HeadPopOff(head));
+		}
+		for (int i = 0; i < 10; i++)
+		{
+			if (GameSceneController.Instance.boom_blood_pool != null)
+			{
+				GameSceneController.Instance.boom_blood_pool.GetComponent<ObjectPool>().CreateObject(neck_pos, Quaternion.LookRotation(Vector3.up));
+			}
+			if (GameSceneController.Instance.blood_pool != null)
+			{
+				GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(neck_pos + Vector3.up * 0.25f, Quaternion.LookRotation(Vector3.up));
+			}
+			yield return new WaitForSeconds(0.18f);
+		}
+	}
+
+	private IEnumerator HeadPopOff(Transform head)
+	{
+		Vector3 vel = Vector3.up * 3.2f + base.transform.forward * 1.2f;
+		float t = 0f;
+		while (head != null && t < 2.5f)
+		{
+			t += Time.deltaTime;
+			vel += Physics.gravity * Time.deltaTime;
+			head.position += vel * Time.deltaTime;
+			head.Rotate(260f * Time.deltaTime, 140f * Time.deltaTime, 0f, Space.World);
+			yield return null;
+		}
+	}
+
+	private Transform FindPlayerHead()
+	{
+		string[] paths = new string[]
+		{
+			"Bip01/Spine_00/Bip01 Spine/Spine_0/Bip01 Spine1/Bip01 Neck/Head_0/Bip01 Head",
+			"Bip01/Spine_00/Bip01 Spine/Spine_0/Bip01 Spine1/Bip01 Neck/Bip01 Head",
+			"Bip01/Bip01 Spine/Bip01 Spine1/Bip01 Neck/Bip01 Head",
+			"Bip01/Bip01 Pelvis/Bip01 Spine/Bip01 Spine1/Bip01 Neck/Bip01 Head"
+		};
+		for (int i = 0; i < paths.Length; i++)
+		{
+			Transform found = base.transform.Find(paths[i]);
+			if (found != null)
+			{
+				return found;
+			}
+		}
+		Transform[] all = base.transform.GetComponentsInChildren<Transform>();
+		for (int i = 0; i < all.Length; i++)
+		{
+			if (all[i].name == "Bip01 Head")
+			{
+				return all[i];
+			}
+		}
+		return null;
+	}
+
+	public virtual void CheckHit()
 	{
 		cur_weapon.CheckHit(this);
 	}
@@ -896,38 +986,38 @@ public class PlayerController : ObjectController
 		}
 	}
 
-    public virtual void CalculateSetFireState()
-    {
-        if (GameSceneController.Instance.input_controller.Fire)
-        {
-            if (cur_weapon.HaveBullets())
-            {
-                SetFireState(SHOOT_STATE);
-            }
-            else if (cur_weapon.weapon_data.EnableReload())
-            {
-                WeaponReload();
-            }
-            else
-            {
-                ResetFireIdle();
-            }
-        }
-        else if (could_enter_after_fire && fire_state.GetStateType() == SHOOT_STATE.GetStateType())
-        {
-            SetFireState(AFTER_SHOOT_STATE);
-        }
-        else if (fire_state.GetStateType() != AFTER_SHOOT_STATE.GetStateType())
-        {
-            ResetFireIdle();
-        }
-        if (last_fire_input != cur_fire_input)
-        {
-            UpdateWeaponUIShow();
-        }
-    }
+	public virtual void CalculateSetFireState()
+	{
+		if (GameSceneController.Instance.input_controller.Fire)
+		{
+			if (cur_weapon.HaveBullets())
+			{
+				SetFireState(SHOOT_STATE);
+			}
+			else if (cur_weapon.weapon_data.EnableReload())
+			{
+				WeaponReload();
+			}
+			else
+			{
+				ResetFireIdle();
+			}
+		}
+		else if (could_enter_after_fire && fire_state.GetStateType() == SHOOT_STATE.GetStateType())
+		{
+			SetFireState(AFTER_SHOOT_STATE);
+		}
+		else if (fire_state.GetStateType() != AFTER_SHOOT_STATE.GetStateType())
+		{
+			ResetFireIdle();
+		}
+		if (last_fire_input != cur_fire_input)
+		{
+			UpdateWeaponUIShow();
+		}
+	}
 
-    protected void ResetAnimationLayer()
+	protected void ResetAnimationLayer()
 	{
 		base.GetComponent<Animation>()[ANI_MOVE_IDLE].layer = -1;
 		base.GetComponent<Animation>()[ANI_MOVE_RUN_FORWORD].layer = -1;
@@ -967,62 +1057,24 @@ public class PlayerController : ObjectController
 		}
 	}
 
-    public void WeaponReload()
-    {
-        if (!CanStartReload())
-            return;
+	public void WeaponReload()
+	{
+		if (EnableControll() && cur_weapon.weapon_data.Reload())
+		{
+			SetFireState(RELOAD_STATE);
+		}
+	}
 
-        if (cur_weapon.weapon_data.Reload())
-        {
-            SetFireState(RELOAD_STATE);
-        }
-    }
+	public bool EnableReload()
+	{
+		if (cur_weapon.weapon_data.EnableReload())
+		{
+			return true;
+		}
+		return false;
+	}
 
-    public bool EnableReload()
-    {
-        RPGController rpg = cur_weapon as RPGController;
-        if (rpg != null && rpg.IsShootAnimationLocked())
-        {
-            Debug.Log("Reload blocked: RPG shoot animation still playing.");
-            return false;
-        }
-
-        return cur_weapon.weapon_data.EnableReload();
-    }
-
-    public bool IsReloading()
-    {
-        if (fire_state == RELOAD_STATE)
-        {
-            string reloadAnim = GetFireStateAnimation(move_state, fire_state);
-            float progress = AnimationUtil.GetAnimationPlayedPercentage(this.gameObject, reloadAnim);
-            if (progress < 0.85f)
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    public bool CanStartReload()
-    {
-        RPGController rpg = cur_weapon as RPGController;
-        if (rpg != null && rpg.IsShootAnimationLocked())
-        {
-            Debug.Log("Reload blocked: RPG shoot animation still playing.");
-            return false;
-        }
-
-        if (IsReloading())
-        {
-            Debug.Log("Reload blocked: reload animation not finished.");
-            return false;
-        }
-
-        return cur_weapon.weapon_data.EnableReload();
-    }
-
-    public bool EnableWeaponUIProcess()
+	public bool EnableWeaponUIProcess()
 	{
 		return true;
 	}
@@ -1448,59 +1500,36 @@ public class PlayerController : ObjectController
 		cur_weapon.OnFireRelease(this);
 	}
 
-    public virtual void OnGetItem(GameItemController item)
-    {
-        Debug.Log("player get item:" + item.item_type);
-        if (item.item_type == ItemType.Gold)
-        {
-            GameData.Instance.total_cash.SetIntVal(
-                GameData.Instance.total_cash.GetIntVal() + GameConfig.Instance.cash_package_val,
-                GameDataIntPurpose.Cash
-            );
-            GameObject gameObject = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[12], base.transform.position, Quaternion.identity) as GameObject;
-            gameObject.transform.parent = base.transform;
-        }
-        else if (item.item_type == ItemType.Hp)
-        {
-            Recover(avatar_data.hp_capacity * GameConfig.Instance.hp_package_ratio);
-        }
-        else if (item.item_type == ItemType.Crystal)
-        {
-            GameData.Instance.total_crystal.SetIntVal(
-                GameData.Instance.total_crystal.GetIntVal() + GameConfig.Instance.crystal_package_val,
-                GameDataIntPurpose.Crystal
-            );
-            GameObject gameObject = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[12], base.transform.position, Quaternion.identity) as GameObject;
-            gameObject.transform.parent = base.transform;
-        }
-        else if (item.item_type == ItemType.Bullet_PrimaryWeapon)
-        {
-            int ammoToAdd = CalculateAmmoFromBulletRatio();
-            Debug.Log("add bullet:" + ammoToAdd);
-            CurPrimaryWeapon.weapon_data.AddBullet(ammoToAdd);
-            GameObject gameObject2 = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[11], base.transform.position, Quaternion.identity) as GameObject;
-            gameObject2.transform.parent = base.transform;
-            RemoveTimerScript removeTimerScript2 = gameObject2.AddComponent<RemoveTimerScript>();
-            removeTimerScript2.life = 3f;
-            UpdateWeaponUIShow();
-        }
-    }
+	public virtual void OnGetItem(GameItemController item)
+	{
+		Debug.Log("player get item:" + item.item_type);
+		if (item.item_type == ItemType.Gold)
+		{
+			GameData.Instance.total_cash += GameConfig.Instance.cash_package_val;
+			GameData.Instance.total_cash = new GameDataInt(Mathf.Clamp(GameData.Instance.total_cash.GetIntVal(), 0, 99999999));
+			GameObject gameObject = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[12], base.transform.position, Quaternion.identity) as GameObject;
+			gameObject.transform.parent = base.transform;
+			RemoveTimerScript removeTimerScript = gameObject.AddComponent<RemoveTimerScript>();
+			removeTimerScript.life = 3f;
+		}
+		else if (item.item_type == ItemType.Hp)
+		{
+			Recover(avatar_data.hp_capacity * GameConfig.Instance.hp_package_ratio);
+		}
+		else if (item.item_type == ItemType.Bullet_PrimaryWeapon)
+		{
+			int num = (int)((float)CurPrimaryWeapon.weapon_data.config.buy_bullet_count * GameConfig.Instance.bullet_package_ratio);
+			Debug.Log("add bullet:" + num);
+			CurPrimaryWeapon.weapon_data.AddBullet(num);
+			GameObject gameObject2 = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[11], base.transform.position, Quaternion.identity) as GameObject;
+			gameObject2.transform.parent = base.transform;
+			RemoveTimerScript removeTimerScript2 = gameObject2.AddComponent<RemoveTimerScript>();
+			removeTimerScript2.life = 3f;
+			UpdateWeaponUIShow();
+		}
+	}
 
-
-    private int CalculateAmmoFromBulletRatio()
-    {
-        if (CurPrimaryWeapon == null || CurPrimaryWeapon.weapon_data == null || CurPrimaryWeapon.weapon_data.config == null)
-        {
-            Debug.LogWarning("CalculateAmmoFromBulletRatio: CurPrimaryWeapon or config is null");
-            return 0;
-        }
-        int baseBulletCount = CurPrimaryWeapon.weapon_data.config.buy_bullet_count;
-        float ratio = GameConfig.Instance.bullet_package_ratio;
-        return (int)(baseBulletCount * ratio);
-    }
-
-
-    public virtual void PlayBaseBallEff()
+	public virtual void PlayBaseBallEff()
 	{
 		if (eff_base_ball != null)
 		{
@@ -1621,8 +1650,8 @@ public class PlayerController : ObjectController
 
 	public void StartLimitMove(float limit_time)
 	{
-        CancelInvoke("CancelLimitMove");
-        is_limit_move = true;
+		CancelInvoke("CancelLimitMove");
+		is_limit_move = true;
 		Invoke("CancelLimitMove", limit_time);
 	}
 
@@ -1645,7 +1674,7 @@ public class PlayerController : ObjectController
 		string text = avatar_data.skill_list[index];
 		if (skill_set.ContainsKey(text) && skill_set[text].ConjureSkill())
 		{
-			//Debug.Log("ConjureSkill:" + text);
+			Debug.Log("ConjureSkill:" + text);
 			//if (GameData.Instance.cur_game_type == GameData.GamePlayType.Coop && tnetObj != null)
 			//{
 			//	SFSObject sFSObject = new SFSObject();
@@ -1659,7 +1688,7 @@ public class PlayerController : ObjectController
 	{
 		if (skill_set.ContainsKey(skill_name) && !skill_set[skill_name].ConjureSkill())
 		{
-			//Debug.LogWarning("ConjureSkill:" + skill_name + " failed!");
+			Debug.LogWarning("ConjureSkill:" + skill_name + " failed!");
 		}
 	}
 

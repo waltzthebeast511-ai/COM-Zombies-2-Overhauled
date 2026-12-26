@@ -1,36 +1,15 @@
 public class EnemySpawnInfo
 {
-    public EnemyType EType { get; set; }
+	private int _count;
 
-    public int Weight { get; set; }
+	public EnemyType EType { get; set; }
 
-    public int Count { get; set; }
+	// BLOOD mod: halve zombie spawn counts (min 1) so waves don't pile up.
+	public int Count
+	{
+		get { return _count; }
+		set { _count = value / 2; if (_count < 1) _count = 1; }
+	}
 
-    public SpawnFromType From { get; set; }
-
-    public EnemySpawnInfo Clone()
-    {
-        return new EnemySpawnInfo
-        {
-            EType = this.EType,
-            Count = this.Count,
-            From = this.From
-        };
-    }
-
-    public void TryApplyBoost(int boostIntervalCount, float baseChance, float decayFactor = 0.75f)
-    {
-        float chance = baseChance;
-
-        for (int i = 0; i < boostIntervalCount; i++)
-        {
-            if (UnityEngine.Random.value < chance)
-            {
-                Count += 1;
-                chance *= decayFactor;
-                break;
-            }
-        }
-    }
-
+	public SpawnFromType From { get; set; }
 }
