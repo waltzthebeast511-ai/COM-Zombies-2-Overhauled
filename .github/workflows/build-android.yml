@@ -3,24 +3,21 @@ on:
   workflow_dispatch:
 jobs:
   build:
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           lfs: true
-      - uses: davidmfinol/setup-unity@master
-        with:
-          unity-version: 2021.3.12f1
-          unity-version-changeset: 8af3c3e441b1
-          unity-modules: android
-      - uses: kuler90/activate-unity@v1
-        with:
-          unity-username: ${{ secrets.UNITY_EMAIL }}
-          unity-password: ${{ secrets.UNITY_PASSWORD }}
-      - uses: kuler90/build-unity@v1
-        with:
-          build-target: Android
-          build-path: ./build.apk
+      - name: Activate and build in Unity image
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project -e UNITY_EMAIL -e UNITY_PASSWORD unityci/editor:ubuntu-2021.3.12f1-android-3.2.2 bash -c '
+            /opt/unity/Editor/Unity -batchmode -nographics -username "$UNITY_EMAIL" -password "$UNITY_PASSWORD" -quit -logFile /dev/stdout || true
+            /opt/unity/Editor/Unity -batchmode -nographics -projectPath /project -buildTarget Android -executeMethod BuildScript.BuildAndroid -quit -logFile /dev/stdout
+          '
+          ls -lh build.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Build
