@@ -35,10 +35,6 @@ public class PlatformInputController : MonoBehaviour
 
 	private bool is_primary_fire_this_time;
 
-	private TUI tui;
-
-	private TUIButton[] hud_buttons;
-
 	public CharacterMotor Motor
 	{
 		get
@@ -94,11 +90,7 @@ public class PlatformInputController : MonoBehaviour
 		{
 			is_mobile = true;
 		}
-		tui = FindObjectOfType<TUI>();
-		hud_buttons = FindObjectsOfType<TUIButton>();
-		// v4: do NOT use TUI fire rect (no fingerId check -> move thumb hijacks aim/fire).
-		// Raw-touch right-side aim+fire is polled in Update instead.
-		if (fire_event_rect != null) fire_event_rect.on_touch_event = null;
+		if (fire_event_rect != null) fire_event_rect.on_touch_event = OnFireEvent;
 	}
 
 	private void OnDestroy()
@@ -169,18 +161,6 @@ public class PlatformInputController : MonoBehaviour
 		{
 			is_move = false;
 		}
-        if (is_mobile)
-        {
-            if (canControl)
-            {
-                UpdateRawTouchAimFire();
-            }
-            else
-            {
-                ResetInput();
-            }
-            GameSceneController.Instance.player_controller.CheckFireWeapon();
-        }
 		if (!is_mobile)
 		{
 			if (canControl && Input.GetButton("Fire1"))
@@ -273,7 +253,6 @@ public class PlatformInputController : MonoBehaviour
 					rotationY = vector.y * SensitivityVal;
 				}
 				lastFireTouch = input.position;
-				if (!is_primary_fire_this_time && shoot_joy.GetComponent<TUIControlImpl>().PtInControl(input.position)) { is_primary_fire_this_time = true; shoot_joy.GetComponent<TUIButtonJoystickSim>().SimPress(input); }
 				is_primary_fire = is_primary_fire_this_time;
 				if (is_primary_fire) GameSceneController.Instance.player_controller.CheckFireWeapon();
 			}
@@ -306,75 +285,6 @@ public class PlatformInputController : MonoBehaviour
 		else if (input.inputType != TUIInputType.Moved && input.inputType != TUIInputType.Ended)
 		{
 		}
-	}
-
-	// v4 raw touch: any touch starting on right 55% of screen (below top HUD)
-	// aims by drag and auto-fires while held. Left side stays move joystick.
-	private void UpdateRawTouchAimFire()
-	{
-		rotationX = 0f;
-		rotationY = 0f;
-		bool held = false;
-		bool trackedTouchPresent = false;
-		for (int i = 0; i < Input.touchCount; i++)
-		{
-			Touch t = Input.GetTouch(i);
-			if (shootingTouchFingerId == -1 && t.phase == TouchPhase.Began
-				&& t.position.x > Screen.width * 0.45f && t.position.y < Screen.height * 0.82f
-				&& !IsHudButtonTouch(t.position))
-			{
-				shootingTouchFingerId = t.fingerId;
-				lastFireTouch = t.position;
-			}
-			if (t.fingerId != shootingTouchFingerId) continue;
-			trackedTouchPresent = true;
-			if (IsHudButtonTouch(t.position))
-			{
-				shootingTouchFingerId = -1;
-				continue;
-			}
-			if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
-			{
-				shootingTouchFingerId = -1;
-				continue;
-			}
-			held = true;
-			Vector2 d = t.deltaPosition;
-			if (d == Vector2.zero && t.phase == TouchPhase.Moved) d = t.position - lastFireTouch;
-			lastFireTouch = t.position;
-			float sens = 0.16f * Mathf.Clamp(GameData.Instance.sensitivity_ratio / 0.4f, 0.4f, 2.5f);
-			rotationX = d.x * sens;
-			rotationY = d.y * sens;
-		}
-		if (!trackedTouchPresent) shootingTouchFingerId = -1;
-		is_primary_fire = held;
-		is_primary_fire_this_time = held;
-	}
-
-	private bool IsHudButtonTouch(Vector2 screenPosition)
-	{
-		if (tui == null || hud_buttons == null)
-		{
-			return false;
-		}
-		Camera uiCamera = tui.Camera.GetComponent<Camera>();
-		if (uiCamera == null)
-		{
-			return false;
-		}
-		Vector3 worldPosition = uiCamera.ScreenToWorldPoint(
-			new Vector3(screenPosition.x, screenPosition.y, uiCamera.nearClipPlane));
-		Vector2 uiPosition = new Vector2(worldPosition.x, worldPosition.y);
-		for (int i = 0; i < hud_buttons.Length; i++)
-		{
-			TUIButton button = hud_buttons[i];
-			if (button != null && button.enabled && button.gameObject.activeInHierarchy
-				&& button.gameObject != shoot_joy && button.PtInControl(uiPosition))
-			{
-				return true;
-			}
-		}
-		return false;
 	}
 
 	public void ResetInput()
