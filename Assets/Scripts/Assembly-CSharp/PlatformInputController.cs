@@ -90,12 +90,14 @@ public class PlatformInputController : MonoBehaviour
 		{
 			is_mobile = true;
 		}
-		fire_event_rect.on_touch_event = OnFireEvent;
+		// v4: do NOT use TUI fire rect (no fingerId check -> move thumb hijacks aim/fire).
+		// Raw-touch right-side aim+fire is polled in Update instead.
+		if (fire_event_rect != null) fire_event_rect.on_touch_event = null;
 	}
 
 	private void OnDestroy()
 	{
-		fire_event_rect.on_touch_event = null;
+		if (fire_event_rect != null) fire_event_rect.on_touch_event = null;
 	}
 
 	private void Update()
@@ -161,6 +163,7 @@ public class PlatformInputController : MonoBehaviour
 		}
         if (is_mobile)
         {
+            UpdateRawTouchAimFire();
             GameSceneController.Instance.player_controller.CheckFireWeapon();
         }
         if (!is_mobile)
@@ -175,7 +178,6 @@ public class PlatformInputController : MonoBehaviour
 			}
 			GameSceneController.Instance.player_controller.CheckFireWeapon();
 		}
-		if (is_mobile && shootingTouchFingerId == -1) { rotationX = 0f; rotationY = 0f; }
 		if (GameSceneController.Instance.player_controller.EnableWeaponUIProcess())
 		{
 			if (Input.GetButtonDown("SwitchGun"))
@@ -291,8 +293,44 @@ public class PlatformInputController : MonoBehaviour
 		}
 	}
 
+	// v4 raw touch: any touch starting on right 55% of screen (below top HUD)
+	// aims by drag and auto-fires while held. Left side stays move joystick.
+	private void UpdateRawTouchAimFire()
+	{
+		rotationX = 0f;
+		rotationY = 0f;
+		bool held = false;
+		for (int i = 0; i < Input.touchCount; i++)
+		{
+			Touch t = Input.GetTouch(i);
+			if (shootingTouchFingerId == -1 && t.phase == TouchPhase.Began
+				&& t.position.x > Screen.width * 0.45f && t.position.y < Screen.height * 0.82f)
+			{
+				shootingTouchFingerId = t.fingerId;
+				lastFireTouch = t.position;
+			}
+			if (t.fingerId != shootingTouchFingerId) continue;
+			if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
+			{
+				shootingTouchFingerId = -1;
+				continue;
+			}
+			held = true;
+			Vector2 d = t.deltaPosition;
+			if (d == Vector2.zero && t.phase == TouchPhase.Moved) d = t.position - lastFireTouch;
+			lastFireTouch = t.position;
+			float sens = 0.16f * Mathf.Clamp(GameData.Instance.sensitivity_ratio / 0.4f, 0.4f, 2.5f);
+			rotationX = d.x * sens;
+			rotationY = d.y * sens;
+		}
+		if (Input.touchCount == 0) shootingTouchFingerId = -1;
+		is_primary_fire = held;
+		is_primary_fire_this_time = held;
+	}
+
 	public void ResetInput()
 	{
+		shootingTouchFingerId = -1;
 		is_primary_fire = false;
 		rotationX = 0f;
 		rotationY = 0f;
