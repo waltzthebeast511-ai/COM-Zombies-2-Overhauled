@@ -35,6 +35,10 @@ public class PlatformInputController : MonoBehaviour
 
 	private bool is_primary_fire_this_time;
 
+	private TUI tui;
+
+	private TUIButton[] hud_buttons;
+
 	public CharacterMotor Motor
 	{
 		get
@@ -90,6 +94,8 @@ public class PlatformInputController : MonoBehaviour
 		{
 			is_mobile = true;
 		}
+		tui = FindObjectOfType<TUI>();
+		hud_buttons = FindObjectsOfType<TUIButton>();
 		// v4: do NOT use TUI fire rect (no fingerId check -> move thumb hijacks aim/fire).
 		// Raw-touch right-side aim+fire is polled in Update instead.
 		if (fire_event_rect != null) fire_event_rect.on_touch_event = null;
@@ -104,15 +110,17 @@ public class PlatformInputController : MonoBehaviour
 	{
 		if (motor == null || GameSceneController.Instance.GamePlayingState == PlayingState.CG)
 		{
+			ResetInput();
 			return;
 		}
 		if (GameSceneController.Instance.GamePlayingState == PlayingState.Lose || GameSceneController.Instance.GamePlayingState == PlayingState.Win)
 		{
 			motor.desiredMovementDirection = Vector3.zero;
-			is_primary_fire = false;
+			ResetInput();
 			GameSceneController.Instance.player_controller.CheckFireWeapon();
 			return;
 		}
+		bool canControl = GameSceneController.Instance.EnableControll() && Time.timeScale != 0f;
 		Vector3 zero = Vector3.zero;
 		if (is_mobile)
 		{
@@ -123,7 +131,7 @@ public class PlatformInputController : MonoBehaviour
 		{
 			zero = new Vector3(Input.GetAxis("Horizontal"), Input.GetAxis("Vertical"), 0f);
 		}
-		if (!GameSceneController.Instance.EnableControll())
+		if (!canControl)
 		{
 			zero = Vector3.zero;
 		}
@@ -163,12 +171,19 @@ public class PlatformInputController : MonoBehaviour
 		}
         if (is_mobile)
         {
-            UpdateRawTouchAimFire();
+            if (canControl)
+            {
+                UpdateRawTouchAimFire();
+            }
+            else
+            {
+                ResetInput();
+            }
             GameSceneController.Instance.player_controller.CheckFireWeapon();
         }
-        if (!is_mobile)
+		if (!is_mobile)
 		{
-			if (Input.GetButton("Fire1"))
+			if (canControl && Input.GetButton("Fire1"))
 			{
 				is_primary_fire = true;
 			}
@@ -300,16 +315,24 @@ public class PlatformInputController : MonoBehaviour
 		rotationX = 0f;
 		rotationY = 0f;
 		bool held = false;
+		bool trackedTouchPresent = false;
 		for (int i = 0; i < Input.touchCount; i++)
 		{
 			Touch t = Input.GetTouch(i);
 			if (shootingTouchFingerId == -1 && t.phase == TouchPhase.Began
-				&& t.position.x > Screen.width * 0.45f && t.position.y < Screen.height * 0.82f)
+				&& t.position.x > Screen.width * 0.45f && t.position.y < Screen.height * 0.82f
+				&& !IsHudButtonTouch(t.position))
 			{
 				shootingTouchFingerId = t.fingerId;
 				lastFireTouch = t.position;
 			}
 			if (t.fingerId != shootingTouchFingerId) continue;
+			trackedTouchPresent = true;
+			if (IsHudButtonTouch(t.position))
+			{
+				shootingTouchFingerId = -1;
+				continue;
+			}
 			if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled)
 			{
 				shootingTouchFingerId = -1;
@@ -323,14 +346,52 @@ public class PlatformInputController : MonoBehaviour
 			rotationX = d.x * sens;
 			rotationY = d.y * sens;
 		}
-		if (Input.touchCount == 0) shootingTouchFingerId = -1;
+		if (!trackedTouchPresent) shootingTouchFingerId = -1;
 		is_primary_fire = held;
 		is_primary_fire_this_time = held;
+	}
+
+	private bool IsHudButtonTouch(Vector2 screenPosition)
+	{
+		if (tui == null || hud_buttons == null)
+		{
+			return false;
+		}
+		Camera uiCamera = tui.Camera.GetComponent<Camera>();
+		if (uiCamera == null)
+		{
+			return false;
+		}
+		Vector3 worldPosition = uiCamera.ScreenToWorldPoint(
+			new Vector3(screenPosition.x, screenPosition.y, uiCamera.nearClipPlane));
+		Vector2 uiPosition = new Vector2(worldPosition.x, worldPosition.y);
+		for (int i = 0; i < hud_buttons.Length; i++)
+		{
+			TUIButton button = hud_buttons[i];
+			if (button != null && button.enabled && button.gameObject.activeInHierarchy
+				&& button.gameObject != shoot_joy && button.PtInControl(uiPosition))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public void ResetInput()
 	{
 		shootingTouchFingerId = -1;
+		is_primary_fire = false;
+		is_primary_fire_this_time = false;
+		moveX = 0f;
+		moveY = 0f;
+		is_move = false;
+		lastFireTouch = Vector2.zero;
+		rotationX = 0f;
+		rotationY = 0f;
+	}
+
+	public void ResetFrameInput()
+	{
 		is_primary_fire = false;
 		rotationX = 0f;
 		rotationY = 0f;
