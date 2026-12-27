@@ -2,8 +2,7 @@ using UnityEngine;
 
 public class CameraFade : MonoBehaviour
 {
-#pragma warning disable CS0618 // Type or member is obsolete
-    protected int cameraFadeDepth = 999999;
+	protected int cameraFadeDepth = 999999;
 
 	protected static GameObject cameraFade;
 
@@ -12,6 +11,10 @@ public class CameraFade : MonoBehaviour
 	protected Color fadeInColor = new Color(0.5f, 0.5f, 0.5f, 0f);
 
 	protected Color fadeOutColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+
+	protected Color currentColor = new Color(0.5f, 0.5f, 0.5f, 0f);
+
+	protected Texture2D fadeTexture;
 
 	protected float m_time;
 
@@ -25,26 +28,24 @@ public class CameraFade : MonoBehaviour
 	{
 		base.transform.position = new Vector3(0f, 0f, cameraFadeDepth);
 		base.transform.localScale = Vector3.zero;
-		base.gameObject.AddComponent<GUITexture>();
-		base.GetComponent<GUITexture>().texture = CameraTexture(Color.black);
-		base.GetComponent<GUITexture>().color = fadeInColor;
-		base.GetComponent<GUITexture>().pixelInset = new Rect(0f, 0f, Screen.width, Screen.height);
+		fadeTexture = CameraTexture(Color.white);
+		currentColor = fadeInColor;
 	}
 
-    protected Texture2D CameraTexture(Color color)
-    {
-        Texture2D texture2D = new Texture2D(16, 16, TextureFormat.ARGB32, false);
-        Color[] array = new Color[Screen.width * Screen.height];
-        for (int i = 0; i < array.Length; i++)
-        {
-            array[i] = color;
-        }
-        texture2D.SetPixels(array);
-        texture2D.Apply();
-        return texture2D;
-    }
+	protected Texture2D CameraTexture(Color color)
+	{
+		Texture2D texture2D = new Texture2D(16, 16, TextureFormat.ARGB32, false);
+		Color[] array = new Color[16 * 16];
+		for (int i = 0; i < array.Length; i++)
+		{
+			array[i] = color;
+		}
+		texture2D.SetPixels(array);
+		texture2D.Apply();
+		return texture2D;
+	}
 
-    public static void CameraFadeOut(float time)
+	public static void CameraFadeOut(float time)
 	{
 		Check();
 		fade.FadeOut(time);
@@ -99,11 +100,11 @@ public class CameraFade : MonoBehaviour
 			lasttime += Time.deltaTime;
 			if (isfadeout)
 			{
-				base.GetComponent<GUITexture>().color = Color.Lerp(fadeInColor, fadeOutColor, Mathf.Clamp01(lasttime / m_time));
+				currentColor = Color.Lerp(fadeInColor, fadeOutColor, Mathf.Clamp01(lasttime / m_time));
 			}
 			else if (isfadein)
 			{
-				base.GetComponent<GUITexture>().color = Color.Lerp(fadeOutColor, fadeInColor, Mathf.Clamp01(lasttime / m_time));
+				currentColor = Color.Lerp(fadeOutColor, fadeInColor, Mathf.Clamp01(lasttime / m_time));
 			}
 			if (lasttime >= m_time)
 			{
@@ -115,10 +116,21 @@ public class CameraFade : MonoBehaviour
 		}
 	}
 
+	private void OnGUI()
+	{
+		if (fadeTexture != null && currentColor.a > 0f)
+		{
+			GUI.depth = -cameraFadeDepth;
+			Color old = GUI.color;
+			GUI.color = currentColor;
+			GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), fadeTexture);
+			GUI.color = old;
+		}
+	}
+
 	private void OnDestroy()
 	{
 		cameraFade = null;
 		fade = null;
 	}
-#pragma warning restore CS0618 // Type or member is obsolete
-    }
+}
