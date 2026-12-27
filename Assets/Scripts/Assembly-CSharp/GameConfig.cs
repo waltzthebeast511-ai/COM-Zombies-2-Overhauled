@@ -675,7 +675,6 @@ public class GameConfig : MonoBehaviour
         }
     }
 
-    private AvatarConfig last_avatar_config;
     public void LoadAvatarConfig()
     {
         string xml = LoadConfigFile("AvatarCfg");
@@ -751,13 +750,9 @@ public class GameConfig : MonoBehaviour
             }
 
             AvatarConfig_Set[avatarConfig.avatar_type] = avatarConfig;
-            avatarConfig.price = new GameDataInt(50);
-            avatarConfig.crystal_unlock_price = new GameDataInt(50);
-            last_avatar_config = avatarConfig;
         }
 
         // Load AvatarExp
-        if (last_avatar_config != null) { last_avatar_config.price = new GameDataInt(500); last_avatar_config.crystal_unlock_price = new GameDataInt(500); }
         foreach (XmlElement item3 in documentElement.GetElementsByTagName("AvatarExp"))
         {
             AvatarUpInfo avatarUpInfo = new AvatarUpInfo();

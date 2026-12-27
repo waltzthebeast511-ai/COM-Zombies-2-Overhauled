@@ -67,12 +67,7 @@ public class AvatarData
 			{
 				return 0;
 			}
-			return (level >= config.max_level - 1) ? 500 : 50;
-			float paraA = GameConfig.Instance.Avatar_Up_Price_Info.ParaA;
-			float paraB = GameConfig.Instance.Avatar_Up_Price_Info.ParaB;
-			float paraK = GameConfig.Instance.Avatar_Up_Price_Info.ParaK;
-			float f = level - 1;
-			return (int)((paraA * Mathf.Pow(f, paraK) + paraB) * (float)config.up_price_ratio);
+			return GetLevelUpgradePrice(level);
 		}
 	}
 
@@ -427,43 +422,33 @@ public class AvatarData
 
     private int GetUpgradeHpPrice(int level)
 	{
-		return (level >= config.max_level - 1) ? 500 : 50;
 		if (level >= config.max_level)
 		{
 			return 0;
 		}
-		float paraA = GameConfig.Instance.Avatar_Up_Hp_Price_Info.ParaA;
-		float paraB = GameConfig.Instance.Avatar_Up_Hp_Price_Info.ParaB;
-		float paraK = GameConfig.Instance.Avatar_Up_Hp_Price_Info.ParaK;
-		float f = level - 1;
-		return (int)((paraA * Mathf.Pow(f, paraK) + paraB) * config.up_hp_price_ratio);
+		return GetLevelUpgradePrice(level);
 	}
 
 	private int GetUpgradeArmorPrice(int level)
 	{
-		return (level >= config.max_level - 1) ? 500 : 50;
 		if (level >= config.max_level)
 		{
 			return 0;
 		}
-		float paraA = GameConfig.Instance.Avatar_Up_Armor_Price_Info.ParaA;
-		float paraB = GameConfig.Instance.Avatar_Up_Armor_Price_Info.ParaB;
-		float paraK = GameConfig.Instance.Avatar_Up_Armor_Price_Info.ParaK;
-		float f = level - 1;
-		return (int)((paraA * Mathf.Pow(f, paraK) + paraB) * config.up_armor_price_ratio);
+		return GetLevelUpgradePrice(level);
 	}
 
 	private int GetUpgradeDamagePrice(int level)
 	{
-		return (level >= config.max_level - 1) ? 500 : 50;
 		if (level >= config.max_level)
 		{
 			return 0;
 		}
-		float paraA = GameConfig.Instance.Avatar_Up_Damage_Price_Info.ParaA;
-		float paraB = GameConfig.Instance.Avatar_Up_Damage_Price_Info.ParaB;
-		float paraK = GameConfig.Instance.Avatar_Up_Damage_Price_Info.ParaK;
-		float f = level - 1;
-		return (int)((paraA * Mathf.Pow(f, paraK) + paraB) * config.up_damage_price_ratio);
+		return GetLevelUpgradePrice(level);
+	}
+
+	private int GetLevelUpgradePrice(int currentLevel)
+	{
+		return currentLevel <= 1 ? 50 : 500;
 	}
 }

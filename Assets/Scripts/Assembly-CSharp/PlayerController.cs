@@ -835,18 +835,32 @@ public class PlayerController : ObjectController
 
 	public override void OnDead(float damage, WeaponController weapon, ObjectController controller, Vector3 hit_point, Vector3 hit_normal)
 	{
-		if (death_blood_done)
+		if (!StartPlayerDeathEffects())
 		{
 			return;
 		}
-		death_blood_done = true;
 		if (GameSceneController.Instance != null && GameSceneController.Instance.input_controller != null)
 		{
 			GameSceneController.Instance.input_controller.ResetInput();
 		}
+		GameSceneController.Instance.OnKeyManDead(this);
+	}
+
+	protected bool StartPlayerDeathEffects()
+	{
+		if (death_blood_done)
+		{
+			return false;
+		}
+		death_blood_done = true;
 		StopFire();
 		StartCoroutine(PlayerDeathBloodFountain());
-		GameSceneController.Instance.OnKeyManDead(this);
+		return true;
+	}
+
+	protected void ResetPlayerDeathEffects()
+	{
+		death_blood_done = false;
 	}
 
 	// BLOOD mod: blood burst from the player's body + hurt flinch when hit.
@@ -907,17 +921,25 @@ public class PlayerController : ObjectController
 		}
 	}
 
-	// BLOOD mod v4 root causes fixed:
-	// - blood_baotou exists only on zombie prefabs, never on player -> v3 found nothing.
-	// - head is split across several SMRs (head/hat/neck); v3 cloned only first SMR
-	//   with >0.5 head weight (often a tiny piece) and used Rigidbody (fell through floor).
-	// - death Animation rewrites head bone scale every frame, undoing one-time shrink.
-	// v4: clone head tris from ALL SMRs in world space, manual ballistic pop+bounce+stay,
-	// re-shrink original head every frame, own blood fountain PS (game blood texture
-	// stolen from blood_pool prefab when available) + game pools, realtime waits.
+	// Clone the head meshes into world space, then keep the original hidden until rebirth.
+	// The loose head uses physics while the neck fountain reuses the game's blood effects.
 	private bool death_blood_done;
 
 	private Material death_blood_fountain_fallback_material;
+
+	private PhysicMaterial death_head_physics_material;
+
+	private void OnDestroy()
+	{
+		if (death_head_physics_material != null)
+		{
+			Object.Destroy(death_head_physics_material);
+		}
+		if (death_blood_fountain_fallback_material != null)
+		{
+			Object.Destroy(death_blood_fountain_fallback_material);
+		}
+	}
 
 	private IEnumerator PlayerDeathBloodFountain()
 	{
@@ -926,16 +948,35 @@ public class PlayerController : ObjectController
 		Vector3 original_head_scale = (head != null) ? head.localScale : Vector3.one;
 		Vector3 head_pos = (head != null) ? head.position : base.transform.position + Vector3.up * 1.55f;
 		Vector3 neck_pos = (neck != null) ? neck.position + Vector3.up * 0.1f : base.transform.position + Vector3.up * 1.35f;
-		float ground_y = base.transform.position.y + 0.18f;
 		GameObject clone = MakeHeadClone(head, head_pos);
 		ParticleSystem fountain = MakeBloodFountain(neck_pos);
+		if (clone != null)
+		{
+			SphereCollider head_collider = clone.AddComponent<SphereCollider>();
+			head_collider.radius = 0.16f;
+			death_head_physics_material = new PhysicMaterial("DeathHead")
+			{
+				bounciness = 0.35f,
+				dynamicFriction = 0.55f,
+				staticFriction = 0.65f,
+				bounceCombine = PhysicMaterialCombine.Maximum,
+				frictionCombine = PhysicMaterialCombine.Average
+			};
+			head_collider.sharedMaterial = death_head_physics_material;
+			Rigidbody head_body = clone.AddComponent<Rigidbody>();
+			head_body.mass = 0.6f;
+			head_body.drag = 0.15f;
+			head_body.angularDrag = 0.25f;
+			head_body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+			head_body.interpolation = RigidbodyInterpolation.Interpolate;
+			head_body.velocity = Vector3.up * 4.6f + base.transform.forward * 1.6f + base.transform.right * 0.7f;
+			head_body.angularVelocity = new Vector3(7.3f, 4.5f, 3.1f);
+		}
 		if (GameSceneController.Instance != null && GameSceneController.Instance.blood_ground != null)
 		{
 			ObjectPool gp = GameSceneController.Instance.blood_ground.GetComponent<ObjectPool>();
 			if (gp != null) gp.CreateObject(base.transform.position, Quaternion.identity);
 		}
-		Vector3 vel = Vector3.up * 4.6f + base.transform.forward * 1.6f + base.transform.right * 0.7f;
-		Vector3 spin = new Vector3(420f, 260f, 180f);
 		float t = 0f;
 		float pool_t = 0f;
 		while (t < 3.2f && avatar_data.cur_hp <= 0f)
@@ -945,20 +986,6 @@ public class PlayerController : ObjectController
 			t += dt;
 			pool_t += dt;
 			if (head != null) head.localScale = Vector3.zero;
-			if (clone != null)
-			{
-				vel.y -= 9.8f * dt;
-				clone.transform.position += vel * dt;
-				if (clone.transform.position.y < ground_y)
-				{
-					Vector3 cp = clone.transform.position;
-					cp.y = ground_y;
-					clone.transform.position = cp;
-					if (vel.y < -1.2f) { vel.y = -vel.y * 0.42f; vel.x *= 0.7f; vel.z *= 0.7f; spin *= 0.55f; }
-					else { vel = Vector3.zero; spin = Vector3.zero; }
-				}
-				clone.transform.Rotate(spin * dt, Space.World);
-			}
 			if (fountain != null && neck != null)
 				fountain.transform.position = neck.position + Vector3.up * 0.1f;
 			if (pool_t >= 0.12f && t < 2.4f && GameSceneController.Instance != null)
@@ -996,6 +1023,11 @@ public class PlayerController : ObjectController
 		}
 		if (head != null) head.localScale = original_head_scale;
 		if (clone != null) Object.Destroy(clone);
+		if (death_head_physics_material != null)
+		{
+			Object.Destroy(death_head_physics_material);
+			death_head_physics_material = null;
+		}
 	}
 
 	private ParticleSystem MakeBloodFountain(Vector3 pos)
@@ -1822,7 +1854,7 @@ public class PlayerController : ObjectController
 
 	public override void Rebirth()
 	{
-		death_blood_done = false;
+		ResetPlayerDeathEffects();
 		avatar_data.cur_hp = avatar_data.hp_capacity;
 		avatar_data.cur_hp = Mathf.Clamp(avatar_data.cur_hp, 0f, avatar_data.hp_capacity);
 		UpdateHpBar();

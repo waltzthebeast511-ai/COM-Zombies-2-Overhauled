@@ -219,6 +219,7 @@ public class PlayerCoopController : PlayerController
 
 	public override void OnDead(float damage, WeaponController weapon, ObjectController controller, Vector3 hit_point, Vector3 hit_normal)
 	{
+		StartPlayerDeathEffects();
 		StopFire();
 	}
 
@@ -328,6 +329,7 @@ public class PlayerCoopController : PlayerController
 
 	public override void Rebirth()
 	{
+		ResetPlayerDeathEffects();
 		UpdateHpBar();
 		SetMoveState(IDLE_STATE);
 		ResetFireIdle();
