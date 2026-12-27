@@ -1516,7 +1516,7 @@ public class PlayerController : ObjectController
 		if (item.item_type == ItemType.Gold)
 		{
 			GameData gameData = GameData.Instance;
-			gameData.total_cash = new GameDataInt(Mathf.Clamp(gameData.total_cash.GetIntVal() + GameConfig.Instance.cash_package_val, 0, 99999999));
+			gameData.total_cash.SetIntVal(Mathf.Clamp(gameData.total_cash.GetIntVal() + GameConfig.Instance.cash_package_val, 0, 99999999), GameDataIntPurpose.Cash);
 			GameObject gameObject = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[12], base.transform.position, Quaternion.identity) as GameObject;
 			gameObject.transform.parent = base.transform;
 			RemoveTimerScript removeTimerScript = gameObject.AddComponent<RemoveTimerScript>();
