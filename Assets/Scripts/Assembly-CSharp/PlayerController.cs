@@ -52,6 +52,11 @@ public class PlayerController : ObjectController
 
 	public PlayerState RELOAD_STATE;
 
+	public bool IsReloading
+	{
+		get { return fire_state != null && RELOAD_STATE != null && fire_state.GetStateType() == RELOAD_STATE.GetStateType(); }
+	}
+
 	public PlayerState SWITCH_WEAPON_STATE;
 
 	public PlayerState GOTHIT_STATE;
@@ -1505,8 +1510,8 @@ public class PlayerController : ObjectController
 		Debug.Log("player get item:" + item.item_type);
 		if (item.item_type == ItemType.Gold)
 		{
-			GameData.Instance.total_cash += GameConfig.Instance.cash_package_val;
-			GameData.Instance.total_cash = new GameDataInt(Mathf.Clamp(GameData.Instance.total_cash.GetIntVal(), 0, 99999999));
+			GameData gameData = GameData.Instance;
+			gameData.total_cash = new GameDataInt(Mathf.Clamp(gameData.total_cash.GetIntVal() + GameConfig.Instance.cash_package_val, 0, 99999999));
 			GameObject gameObject = Object.Instantiate(GameSceneController.Instance.Eff_Accessory[12], base.transform.position, Quaternion.identity) as GameObject;
 			gameObject.transform.parent = base.transform;
 			RemoveTimerScript removeTimerScript = gameObject.AddComponent<RemoveTimerScript>();
