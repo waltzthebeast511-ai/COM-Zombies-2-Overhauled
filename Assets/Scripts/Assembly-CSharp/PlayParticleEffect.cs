@@ -11,12 +11,12 @@ internal class PlayParticleEffect : MonoBehaviour
 
 	private void Start()
 	{
-		ParticleEmitter[] componentsInChildren = GetComponentsInChildren<ParticleEmitter>();
-		ParticleEmitter[] array = componentsInChildren;
-		foreach (ParticleEmitter particleEmitter in array)
+		ParticleSystem[] componentsInChildren = GetComponentsInChildren<ParticleSystem>();
+		ParticleSystem[] array = componentsInChildren;
+		foreach (ParticleSystem particleEmitter in array)
 		{
 			GameObject gameObject = Object.Instantiate(particleEmitter.gameObject) as GameObject;
-			gameObject.GetComponent<ParticleEmitter>().emit = false;
+			gameObject.GetComponent<ParticleSystem>().Stop();
 			m_emits.Add(gameObject);
 		}
 	}
@@ -32,7 +32,7 @@ internal class PlayParticleEffect : MonoBehaviour
 		{
 			GameObject gameObject = Object.Instantiate(emit) as GameObject;
 			gameObject.transform.position += base.transform.position;
-			gameObject.GetComponent<ParticleEmitter>().Emit();
+			gameObject.GetComponent<ParticleSystem>().Play();
 		}
 		m_play_time = 0f;
 	}
