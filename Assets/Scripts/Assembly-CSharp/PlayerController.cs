@@ -52,9 +52,14 @@ public class PlayerController : ObjectController
 
 	public PlayerState RELOAD_STATE;
 
-	public bool IsReloading
+	public bool IsReloading()
 	{
-		get { return fire_state != null && RELOAD_STATE != null && fire_state.GetStateType() == RELOAD_STATE.GetStateType(); }
+		return fire_state != null && RELOAD_STATE != null && fire_state.GetStateType() == RELOAD_STATE.GetStateType();
+	}
+
+	public void SetPlayerDeadState()
+	{
+		if (DEAD_STATE != null) SetFireState(DEAD_STATE);
 	}
 
 	public PlayerState SWITCH_WEAPON_STATE;
