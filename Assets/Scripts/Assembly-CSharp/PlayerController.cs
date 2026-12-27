@@ -893,139 +893,130 @@ public class PlayerController : ObjectController
 		}
 	}
 
-	// BLOOD mod: head pops out and stays, blood fountains from the neck,
-	// flat blood-and-bone texture caps the neck stump (and head underside).
+	// BLOOD mod v3: head is part of ONE skinned mesh, so detaching the bone
+	// made it vanish (skinned bounds culling + death anim rewriting bone).
+	// Fix: clone only head-weighted triangles into a real mesh with the
+	// game's own material, pop THAT out with physics, shrink original head.
+	// Blood uses only game assets: blood_baotou, boom_blood_pool, blood_pool, blood_ground.
 	private IEnumerator PlayerDeathBloodFountain()
 	{
 		Transform head = FindPlayerHead();
 		Transform neck = FindPlayerNeck();
 		Vector3 neck_pos = base.transform.position + Vector3.up * 1.35f;
-		if (neck != null)
+		if (neck != null) neck_pos = neck.position;
+		Transform[] all = base.transform.GetComponentsInChildren<Transform>(true);
+		for (int i = 0; i < all.Length; i++)
 		{
-			neck_pos = neck.position;
-			AddBloodBoneCap(neck, 0.06f, false);
+			if (all[i].name == "blood_baotou" && all[i].GetComponent<ParticleSystem>() != null)
+			{
+				all[i].gameObject.SetActive(true);
+				all[i].GetComponent<ParticleSystem>().Play();
+			}
 		}
-		Transform neck_blood = base.transform.Find("Bip01/Bip01 Spine/Bip01 Spine1/Bip01 Neck/Bip01 Head/blood_baotou");
-		if (neck_blood != null && neck_blood.GetComponent<ParticleSystem>() != null)
+		GameObject head_clone = MakeHeadClone(head);
+		if (head_clone != null)
 		{
-			neck_blood.GetComponent<ParticleSystem>().Play();
+			if (head != null) head.localScale = Vector3.zero;
+			Rigidbody rb = head_clone.AddComponent<Rigidbody>();
+			rb.mass = 1f; rb.drag = 0.5f; rb.angularDrag = 0.5f;
+			SphereCollider sc = head_clone.AddComponent<SphereCollider>();
+			sc.radius = 0.18f;
+			rb.AddForce((Vector3.up * 3.2f + base.transform.forward * 1.2f + base.transform.right * 0.4f), ForceMode.Impulse);
+			rb.AddTorque(new Vector3(6f, 3f, 2f), ForceMode.Impulse);
 		}
-		if (head != null)
-		{
-			AddBloodBoneCap(head, -0.05f, true);
-			head.SetParent(null, true);
-			StartCoroutine(HeadPopOut(head));
-		}
+		if (GameSceneController.Instance.blood_ground != null)
+			GameSceneController.Instance.blood_ground.GetComponent<ObjectPool>().CreateObject(base.transform.position, Quaternion.identity);
 		for (int i = 0; i < 14; i++)
 		{
 			Vector3 pos = (neck != null) ? neck.position + Vector3.up * 0.08f : neck_pos;
 			if (GameSceneController.Instance.boom_blood_pool != null)
-			{
 				GameSceneController.Instance.boom_blood_pool.GetComponent<ObjectPool>().CreateObject(pos, Quaternion.LookRotation(Vector3.up));
-			}
 			if (GameSceneController.Instance.blood_pool != null)
-			{
 				GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(pos + Vector3.up * 0.3f, Quaternion.LookRotation(Vector3.up));
-			}
 			yield return new WaitForSeconds(0.16f);
 		}
 	}
 
-	// Head pops up/out, lands on the ground, rolls a little and STAYS visible.
-	private IEnumerator HeadPopOut(Transform head)
+	private GameObject MakeHeadClone(Transform head)
 	{
-		float floor_y = base.transform.position.y + 0.16f;
-		Vector3 vel = Vector3.up * 3.4f + base.transform.forward * 1.4f + base.transform.right * 0.5f;
-		bool landed = false;
-		while (head != null && !landed)
+		if (head == null) return null;
+		SkinnedMeshRenderer[] smrs = base.transform.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+		for (int s = 0; s < smrs.Length; s++)
 		{
-			vel += Physics.gravity * Time.deltaTime;
-			head.position += vel * Time.deltaTime;
-			head.Rotate(300f * Time.deltaTime, 120f * Time.deltaTime, 0f, Space.World);
-			if (head.position.y <= floor_y && vel.y < 0f)
+			SkinnedMeshRenderer smr = smrs[s];
+			smr.updateWhenOffscreen = true;
+			int bone_idx = -1;
+			for (int b = 0; b < smr.bones.Length; b++) if (smr.bones[b] == head) bone_idx = b;
+			if (bone_idx < 0 || smr.sharedMesh == null) continue;
+			Mesh baked = new Mesh();
+			smr.BakeMesh(baked);
+			BoneWeight[] weights = smr.sharedMesh.boneWeights;
+			Vector3[] verts = baked.vertices;
+			Vector3[] norms = baked.normals;
+			Vector2[] uvs = baked.uv;
+			if (weights.Length != verts.Length) continue;
+			// collect head triangles per submesh
+			System.Collections.Generic.List<int>[] sub_tris = new System.Collections.Generic.List<int>[baked.subMeshCount];
+			System.Collections.Generic.Dictionary<int,int> remap = new System.Collections.Generic.Dictionary<int,int>();
+			System.Collections.Generic.List<Vector3> nv = new System.Collections.Generic.List<Vector3>();
+			System.Collections.Generic.List<Vector3> nn = new System.Collections.Generic.List<Vector3>();
+			System.Collections.Generic.List<Vector2> nu = new System.Collections.Generic.List<Vector2>();
+			Vector3 centroid = Vector3.zero;
+			for (int sub = 0; sub < baked.subMeshCount; sub++)
 			{
-				Vector3 p = head.position;
-				p.y = floor_y;
-				head.position = p;
-				if (vel.y < -2.2f)
+				sub_tris[sub] = new System.Collections.Generic.List<int>();
+				int[] tris = baked.GetTriangles(sub);
+				for (int t = 0; t + 2 < tris.Length; t += 3)
 				{
-					vel.y = -vel.y * 0.35f;
-					vel.x *= 0.6f;
-					vel.z *= 0.6f;
-				}
-				else
-				{
-					landed = true;
+					bool all_head = true;
+					for (int k = 0; k < 3; k++)
+					{
+						BoneWeight w = weights[tris[t+k]];
+						float hw = 0f;
+						if (w.boneIndex0 == bone_idx) hw += w.weight0;
+						if (w.boneIndex1 == bone_idx) hw += w.weight1;
+						if (w.boneIndex2 == bone_idx) hw += w.weight2;
+						if (w.boneIndex3 == bone_idx) hw += w.weight3;
+						if (hw < 0.5f) all_head = false;
+					}
+					if (!all_head) continue;
+					for (int k = 0; k < 3; k++)
+					{
+						int vi = tris[t+k];
+						if (!remap.ContainsKey(vi))
+						{
+							remap[vi] = nv.Count;
+							nv.Add(verts[vi]);
+							nn.Add(norms.Length > vi ? norms[vi] : Vector3.up);
+							nu.Add(uvs.Length > vi ? uvs[vi] : Vector2.zero);
+							centroid += verts[vi];
+						}
+						sub_tris[sub].Add(remap[vi]);
+					}
 				}
 			}
-			yield return null;
+			if (nv.Count == 0) continue;
+			centroid /= nv.Count;
+			Vector3[] fv = nv.ToArray();
+			for (int i = 0; i < fv.Length; i++) fv[i] -= centroid;
+			Mesh head_mesh = new Mesh();
+			head_mesh.vertices = fv;
+			head_mesh.normals = nn.ToArray();
+			head_mesh.uv = nu.ToArray();
+			head_mesh.subMeshCount = baked.subMeshCount;
+			for (int sub = 0; sub < baked.subMeshCount; sub++) head_mesh.SetTriangles(sub_tris[sub].ToArray(), sub);
+			head_mesh.RecalculateBounds();
+			GameObject clone = new GameObject("PlayerHeadPopped");
+			clone.transform.position = smr.transform.TransformPoint(centroid);
+			clone.transform.rotation = smr.transform.rotation;
+			clone.transform.localScale = smr.transform.lossyScale;
+			MeshFilter mf = clone.AddComponent<MeshFilter>();
+			mf.mesh = head_mesh;
+			MeshRenderer mr = clone.AddComponent<MeshRenderer>();
+			mr.materials = smr.materials;
+			return clone;
 		}
-	}
-
-	private static Texture2D blood_bone_texture;
-
-	// Flat round texture: dark red meat ring, bright blood, white bone in centre.
-	private Texture2D GetBloodBoneTexture()
-	{
-		if (blood_bone_texture != null)
-		{
-			return blood_bone_texture;
-		}
-		int size = 128;
-		blood_bone_texture = new Texture2D(size, size);
-		for (int y = 0; y < size; y++)
-		{
-			for (int x = 0; x < size; x++)
-			{
-				float dx = (x - size / 2f) / (size / 2f);
-				float dy = (y - size / 2f) / (size / 2f);
-				float r = Mathf.Sqrt(dx * dx + dy * dy);
-				Color c;
-				if (r > 1f)
-				{
-					c = new Color(0f, 0f, 0f, 0f);
-				}
-				else if (r < 0.22f)
-				{
-					c = new Color(0.92f, 0.88f, 0.78f, 1f);
-				}
-				else if (r < 0.3f)
-				{
-					c = new Color(0.45f, 0.02f, 0.02f, 1f);
-				}
-				else if (r < 0.8f)
-				{
-					c = new Color(0.72f, 0.04f, 0.04f, 1f);
-				}
-				else
-				{
-					c = new Color(0.38f, 0.03f, 0.03f, 1f);
-				}
-				blood_bone_texture.SetPixel(x, y, c);
-			}
-		}
-		blood_bone_texture.Apply();
-		return blood_bone_texture;
-	}
-
-	private void AddBloodBoneCap(Transform parent, float y_offset, bool flip)
-	{
-		GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Quad);
-		cap.name = "BloodBoneCap";
-		Object.Destroy(cap.GetComponent<Collider>());
-		cap.transform.SetParent(parent, false);
-		cap.transform.localPosition = new Vector3(0f, y_offset, 0f);
-		cap.transform.localRotation = Quaternion.Euler(flip ? -90f : 90f, 0f, 0f);
-		float bone_scale = Mathf.Max(0.0001f, parent.lossyScale.x);
-		cap.transform.localScale = new Vector3(0.24f / bone_scale, 0.24f / bone_scale, 0.24f / bone_scale);
-		Shader shader = Shader.Find("Unlit/Transparent");
-		if (shader == null)
-		{
-			shader = Shader.Find("Sprites/Default");
-		}
-		Material mat = new Material(shader);
-		mat.mainTexture = GetBloodBoneTexture();
-		cap.GetComponent<Renderer>().material = mat;
+		return null;
 	}
 
 	private Transform FindPlayerNeck()

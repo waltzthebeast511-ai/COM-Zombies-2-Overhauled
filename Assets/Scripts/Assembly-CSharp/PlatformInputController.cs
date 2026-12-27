@@ -175,6 +175,7 @@ public class PlatformInputController : MonoBehaviour
 			}
 			GameSceneController.Instance.player_controller.CheckFireWeapon();
 		}
+		if (is_mobile && shootingTouchFingerId == -1) { rotationX = 0f; rotationY = 0f; }
 		if (GameSceneController.Instance.player_controller.EnableWeaponUIProcess())
 		{
 			if (Input.GetButtonDown("SwitchGun"))
@@ -255,7 +256,9 @@ public class PlatformInputController : MonoBehaviour
 					rotationY = vector.y * SensitivityVal;
 				}
 				lastFireTouch = input.position;
+				if (!is_primary_fire_this_time && shoot_joy.GetComponent<TUIControlImpl>().PtInControl(input.position)) { is_primary_fire_this_time = true; shoot_joy.GetComponent<TUIButtonJoystickSim>().SimPress(input); }
 				is_primary_fire = is_primary_fire_this_time;
+				if (is_primary_fire) GameSceneController.Instance.player_controller.CheckFireWeapon();
 			}
 		}
 		else if ((input.inputType == TUIInputType.Ended || input.inputType == TUIInputType.Canceled) && shootingTouchFingerId == input.fingerId)
@@ -263,6 +266,7 @@ public class PlatformInputController : MonoBehaviour
 			is_primary_fire = false;
 			is_primary_fire_this_time = false;
 			shootingTouchFingerId = -1;
+			rotationX = 0f; rotationY = 0f;
 		}
 	}
 

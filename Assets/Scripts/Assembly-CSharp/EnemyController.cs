@@ -1107,7 +1107,7 @@ public class EnemyController : ObjectController
 
         if (GameData.Instance != null && GameData.Instance.blackname)
         {
-            Debug.Log("Enemy died — no drops due to blacklist.");
+            Debug.Log("Enemy died  no drops due to blacklist.");
             hasSpawnedItem = true;
             if (cur_rail != null) cur_rail.RemoveEnemy(this);
             CancelInvoke("RepelOver");
@@ -1136,6 +1136,23 @@ public class EnemyController : ObjectController
             PickupDropManager.Instance.TrySpawnGold(goldPos);
         }
 
+        // Better death physics: knock corpse back from killer
+        Vector3 knock = (hit_normal != Vector3.zero) ? -hit_normal : (transform.position - player.transform.position);
+        knock.y = 0f;
+        if (knock.sqrMagnitude > 0.001f) OnRepel(knock.normalized * (IsBoss ? 1.5f : 3.5f));
+        if (IsBoss)
+        {
+            // Boss power-ups: guaranteed health + ammo + crystal + gold ring
+            for (int i = 0; i < 3; i++)
+            {
+                Vector3 off = new Vector3(Mathf.Cos(i * 2.1f), 0f, Mathf.Sin(i * 2.1f)) * 1.2f;
+                PickupDropManager.Instance.TrySpawnHpPickup(transform.position + off);
+                PickupDropManager.Instance.TrySpawnBulletPickup(transform.position - off);
+            }
+            PickupDropManager.Instance.TrySpawnCrystal(crystalPos);
+            PickupDropManager.Instance.TrySpawnGold(goldPos);
+            if (playerController != null) playerController.Recover(50f);
+        }
         PickupDropManager.Instance.TrySpawnBulletPickup(transform.position);
         PickupDropManager.Instance.TrySpawnHpPickup(transform.position);
 
