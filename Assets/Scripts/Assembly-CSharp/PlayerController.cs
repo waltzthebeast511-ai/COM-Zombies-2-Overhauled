@@ -868,60 +868,177 @@ public class PlayerController : ObjectController
 		{
 			SetFireState(GOTHIT_STATE);
 		}
-		StartCoroutine(PlayerHitFlinch());
+		PlayPlayerHurtAnimation();
 	}
 
-	private IEnumerator PlayerHitFlinch()
+	// BLOOD mod: play the game's own hurt animation (same clips enemies/NPCs use).
+	private void PlayPlayerHurtAnimation()
 	{
-		Quaternion orig = base.transform.rotation;
-		float t = 0f;
-		while (t < 0.18f)
+		Animation anim = base.GetComponent<Animation>();
+		if (anim == null)
 		{
-			t += Time.deltaTime;
-			float tilt = Mathf.Sin(t / 0.18f * Mathf.PI) * 10f;
-			base.transform.rotation = orig * Quaternion.Euler(-tilt, 0f, tilt * 0.5f);
-			yield return null;
+			return;
 		}
-		base.transform.rotation = orig;
+		string[] hurt_clips = new string[] { "Take_Damage01", "Damage01", "Damage_OT01" };
+		for (int i = 0; i < hurt_clips.Length; i++)
+		{
+			if (anim[hurt_clips[i]] != null)
+			{
+				anim[hurt_clips[i]].layer = 10;
+				anim[hurt_clips[i]].wrapMode = WrapMode.Once;
+				anim[hurt_clips[i]].time = 0f;
+				anim.CrossFade(hurt_clips[i], 0.05f);
+				return;
+			}
+		}
 	}
 
-	// BLOOD mod: on death the head pops off and blood fountains from the neck.
+	// BLOOD mod: head pops out and stays, blood fountains from the neck,
+	// flat blood-and-bone texture caps the neck stump (and head underside).
 	private IEnumerator PlayerDeathBloodFountain()
 	{
 		Transform head = FindPlayerHead();
+		Transform neck = FindPlayerNeck();
 		Vector3 neck_pos = base.transform.position + Vector3.up * 1.35f;
+		if (neck != null)
+		{
+			neck_pos = neck.position;
+			AddBloodBoneCap(neck, 0.06f, false);
+		}
+		Transform neck_blood = base.transform.Find("Bip01/Bip01 Spine/Bip01 Spine1/Bip01 Neck/Bip01 Head/blood_baotou");
+		if (neck_blood != null && neck_blood.GetComponent<ParticleSystem>() != null)
+		{
+			neck_blood.GetComponent<ParticleSystem>().Play();
+		}
 		if (head != null)
 		{
-			neck_pos = head.position;
+			AddBloodBoneCap(head, -0.05f, true);
 			head.SetParent(null, true);
-			StartCoroutine(HeadPopOff(head));
+			StartCoroutine(HeadPopOut(head));
 		}
-		for (int i = 0; i < 10; i++)
+		for (int i = 0; i < 14; i++)
 		{
+			Vector3 pos = (neck != null) ? neck.position + Vector3.up * 0.08f : neck_pos;
 			if (GameSceneController.Instance.boom_blood_pool != null)
 			{
-				GameSceneController.Instance.boom_blood_pool.GetComponent<ObjectPool>().CreateObject(neck_pos, Quaternion.LookRotation(Vector3.up));
+				GameSceneController.Instance.boom_blood_pool.GetComponent<ObjectPool>().CreateObject(pos, Quaternion.LookRotation(Vector3.up));
 			}
 			if (GameSceneController.Instance.blood_pool != null)
 			{
-				GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(neck_pos + Vector3.up * 0.25f, Quaternion.LookRotation(Vector3.up));
+				GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(pos + Vector3.up * 0.3f, Quaternion.LookRotation(Vector3.up));
 			}
-			yield return new WaitForSeconds(0.18f);
+			yield return new WaitForSeconds(0.16f);
 		}
 	}
 
-	private IEnumerator HeadPopOff(Transform head)
+	// Head pops up/out, lands on the ground, rolls a little and STAYS visible.
+	private IEnumerator HeadPopOut(Transform head)
 	{
-		Vector3 vel = Vector3.up * 3.2f + base.transform.forward * 1.2f;
-		float t = 0f;
-		while (head != null && t < 2.5f)
+		float floor_y = base.transform.position.y + 0.16f;
+		Vector3 vel = Vector3.up * 3.4f + base.transform.forward * 1.4f + base.transform.right * 0.5f;
+		bool landed = false;
+		while (head != null && !landed)
 		{
-			t += Time.deltaTime;
 			vel += Physics.gravity * Time.deltaTime;
 			head.position += vel * Time.deltaTime;
-			head.Rotate(260f * Time.deltaTime, 140f * Time.deltaTime, 0f, Space.World);
+			head.Rotate(300f * Time.deltaTime, 120f * Time.deltaTime, 0f, Space.World);
+			if (head.position.y <= floor_y && vel.y < 0f)
+			{
+				Vector3 p = head.position;
+				p.y = floor_y;
+				head.position = p;
+				if (vel.y < -2.2f)
+				{
+					vel.y = -vel.y * 0.35f;
+					vel.x *= 0.6f;
+					vel.z *= 0.6f;
+				}
+				else
+				{
+					landed = true;
+				}
+			}
 			yield return null;
 		}
+	}
+
+	private static Texture2D blood_bone_texture;
+
+	// Flat round texture: dark red meat ring, bright blood, white bone in centre.
+	private Texture2D GetBloodBoneTexture()
+	{
+		if (blood_bone_texture != null)
+		{
+			return blood_bone_texture;
+		}
+		int size = 128;
+		blood_bone_texture = new Texture2D(size, size);
+		for (int y = 0; y < size; y++)
+		{
+			for (int x = 0; x < size; x++)
+			{
+				float dx = (x - size / 2f) / (size / 2f);
+				float dy = (y - size / 2f) / (size / 2f);
+				float r = Mathf.Sqrt(dx * dx + dy * dy);
+				Color c;
+				if (r > 1f)
+				{
+					c = new Color(0f, 0f, 0f, 0f);
+				}
+				else if (r < 0.22f)
+				{
+					c = new Color(0.92f, 0.88f, 0.78f, 1f);
+				}
+				else if (r < 0.3f)
+				{
+					c = new Color(0.45f, 0.02f, 0.02f, 1f);
+				}
+				else if (r < 0.8f)
+				{
+					c = new Color(0.72f, 0.04f, 0.04f, 1f);
+				}
+				else
+				{
+					c = new Color(0.38f, 0.03f, 0.03f, 1f);
+				}
+				blood_bone_texture.SetPixel(x, y, c);
+			}
+		}
+		blood_bone_texture.Apply();
+		return blood_bone_texture;
+	}
+
+	private void AddBloodBoneCap(Transform parent, float y_offset, bool flip)
+	{
+		GameObject cap = GameObject.CreatePrimitive(PrimitiveType.Quad);
+		cap.name = "BloodBoneCap";
+		Object.Destroy(cap.GetComponent<Collider>());
+		cap.transform.SetParent(parent, false);
+		cap.transform.localPosition = new Vector3(0f, y_offset, 0f);
+		cap.transform.localRotation = Quaternion.Euler(flip ? -90f : 90f, 0f, 0f);
+		float bone_scale = Mathf.Max(0.0001f, parent.lossyScale.x);
+		cap.transform.localScale = new Vector3(0.24f / bone_scale, 0.24f / bone_scale, 0.24f / bone_scale);
+		Shader shader = Shader.Find("Unlit/Transparent");
+		if (shader == null)
+		{
+			shader = Shader.Find("Sprites/Default");
+		}
+		Material mat = new Material(shader);
+		mat.mainTexture = GetBloodBoneTexture();
+		cap.GetComponent<Renderer>().material = mat;
+	}
+
+	private Transform FindPlayerNeck()
+	{
+		Transform[] all = base.transform.GetComponentsInChildren<Transform>();
+		for (int i = 0; i < all.Length; i++)
+		{
+			if (all[i].name == "Bip01 Neck")
+			{
+				return all[i];
+			}
+		}
+		return null;
 	}
 
 	private Transform FindPlayerHead()
