@@ -1,4 +1,5 @@
 {
-  "dependencies": {},
-  "scopedRegistries": []
+  "dependencies": {
+    "com.unity.ads": "4.4.2"
+  }
 }
