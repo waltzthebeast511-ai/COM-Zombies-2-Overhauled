@@ -835,6 +835,15 @@ public class PlayerController : ObjectController
 
 	public override void OnDead(float damage, WeaponController weapon, ObjectController controller, Vector3 hit_point, Vector3 hit_normal)
 	{
+		if (death_blood_done)
+		{
+			return;
+		}
+		death_blood_done = true;
+		if (GameSceneController.Instance != null && GameSceneController.Instance.input_controller != null)
+		{
+			GameSceneController.Instance.input_controller.ResetInput();
+		}
 		StopFire();
 		StartCoroutine(PlayerDeathBloodFountain());
 		GameSceneController.Instance.OnKeyManDead(this);
@@ -860,9 +869,14 @@ public class PlayerController : ObjectController
 		{
 			normal = -base.transform.forward;
 		}
-		if (GameSceneController.Instance.blood_pool != null)
+		GameSceneController scene = GameSceneController.Instance;
+		if (scene != null && scene.blood_pool != null)
 		{
-			GameSceneController.Instance.blood_pool.GetComponent<ObjectPool>().CreateObject(pos, Quaternion.LookRotation(normal));
+			ObjectPool pool = scene.blood_pool.GetComponent<ObjectPool>();
+			if (pool != null)
+			{
+				pool.CreateObject(pos, Quaternion.LookRotation(normal));
+			}
 		}
 		if (avatar_data.cur_hp > 0f && GOTHIT_STATE != null)
 		{
@@ -903,12 +917,13 @@ public class PlayerController : ObjectController
 	// stolen from blood_pool prefab when available) + game pools, realtime waits.
 	private bool death_blood_done;
 
+	private Material death_blood_fountain_fallback_material;
+
 	private IEnumerator PlayerDeathBloodFountain()
 	{
-		if (death_blood_done) yield break;
-		death_blood_done = true;
 		Transform head = FindPlayerHead();
 		Transform neck = FindPlayerNeck();
+		Vector3 original_head_scale = (head != null) ? head.localScale : Vector3.one;
 		Vector3 head_pos = (head != null) ? head.position : base.transform.position + Vector3.up * 1.55f;
 		Vector3 neck_pos = (neck != null) ? neck.position + Vector3.up * 0.1f : base.transform.position + Vector3.up * 1.35f;
 		float ground_y = base.transform.position.y + 0.18f;
@@ -923,7 +938,7 @@ public class PlayerController : ObjectController
 		Vector3 spin = new Vector3(420f, 260f, 180f);
 		float t = 0f;
 		float pool_t = 0f;
-		while (t < 3.2f)
+		while (t < 3.2f && avatar_data.cur_hp <= 0f)
 		{
 			float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
 			if (dt <= 0f) dt = 0.016f;
@@ -969,12 +984,18 @@ public class PlayerController : ObjectController
 			em.enabled = false;
 			Object.Destroy(fountain.gameObject, 1.5f);
 		}
-		// clone stays on ground permanently; keep original head hidden
-		while (true)
+		if (death_blood_fountain_fallback_material != null)
+		{
+			Object.Destroy(death_blood_fountain_fallback_material, 1.5f);
+			death_blood_fountain_fallback_material = null;
+		}
+		while (avatar_data.cur_hp <= 0f)
 		{
 			if (head != null) head.localScale = Vector3.zero;
 			yield return null;
 		}
+		if (head != null) head.localScale = original_head_scale;
+		if (clone != null) Object.Destroy(clone);
 	}
 
 	private ParticleSystem MakeBloodFountain(Vector3 pos)
@@ -1010,17 +1031,24 @@ public class PlayerController : ObjectController
 				ParticleSystemRenderer[] prs = pool.obj_ref.GetComponentsInChildren<ParticleSystemRenderer>(true);
 				for (int i = 0; i < prs.Length && mat == null; i++)
 					if (prs[i].sharedMaterial != null && prs[i].sharedMaterial.mainTexture != null)
-						mat = new Material(prs[i].sharedMaterial);
+						mat = prs[i].sharedMaterial;
 			}
 		}
 		if (mat == null)
 		{
 			Shader sh = Shader.Find("Particles/Alpha Blended");
 			if (sh == null) sh = Shader.Find("Sprites/Default");
-			mat = new Material(sh);
-			mat.color = new Color(0.7f, 0f, 0f, 1f);
+			if (sh != null)
+			{
+				mat = new Material(sh);
+				mat.color = new Color(0.7f, 0f, 0f, 1f);
+				death_blood_fountain_fallback_material = mat;
+			}
 		}
-		rend.material = mat;
+		if (mat != null)
+		{
+			rend.sharedMaterial = mat;
+		}
 		ps.Play();
 		return ps;
 	}
@@ -1037,70 +1065,79 @@ public class PlayerController : ObjectController
 			{
 				SkinnedMeshRenderer smr = smrs[s];
 				if (smr.sharedMesh == null || smr.bones == null) continue;
-				smr.updateWhenOffscreen = true;
 				int bone_idx = -1;
 				for (int b = 0; b < smr.bones.Length; b++) if (smr.bones[b] == head) bone_idx = b;
 				if (bone_idx < 0) continue;
 				Mesh baked = new Mesh();
-				smr.BakeMesh(baked);
-				BoneWeight[] weights = smr.sharedMesh.boneWeights;
-				Vector3[] verts = baked.vertices;
-				Vector3[] norms = baked.normals;
-				Vector2[] uvs = baked.uv;
-				if (weights.Length != verts.Length) continue;
-				System.Collections.Generic.List<int>[] sub_tris = new System.Collections.Generic.List<int>[baked.subMeshCount];
-				System.Collections.Generic.Dictionary<int,int> remap = new System.Collections.Generic.Dictionary<int,int>();
-				System.Collections.Generic.List<Vector3> nv = new System.Collections.Generic.List<Vector3>();
-				System.Collections.Generic.List<Vector3> nn = new System.Collections.Generic.List<Vector3>();
-				System.Collections.Generic.List<Vector2> nu = new System.Collections.Generic.List<Vector2>();
-				for (int sub = 0; sub < baked.subMeshCount; sub++)
+				bool update_when_offscreen = smr.updateWhenOffscreen;
+				smr.updateWhenOffscreen = true;
+				try
 				{
-					sub_tris[sub] = new System.Collections.Generic.List<int>();
-					int[] tris = baked.GetTriangles(sub);
-					for (int t = 0; t + 2 < tris.Length; t += 3)
+					smr.BakeMesh(baked);
+					BoneWeight[] weights = smr.sharedMesh.boneWeights;
+					Vector3[] verts = baked.vertices;
+					Vector3[] norms = baked.normals;
+					Vector2[] uvs = baked.uv;
+					if (weights.Length != verts.Length) continue;
+					System.Collections.Generic.List<int>[] sub_tris = new System.Collections.Generic.List<int>[baked.subMeshCount];
+					System.Collections.Generic.Dictionary<int,int> remap = new System.Collections.Generic.Dictionary<int,int>();
+					System.Collections.Generic.List<Vector3> nv = new System.Collections.Generic.List<Vector3>();
+					System.Collections.Generic.List<Vector3> nn = new System.Collections.Generic.List<Vector3>();
+					System.Collections.Generic.List<Vector2> nu = new System.Collections.Generic.List<Vector2>();
+					for (int sub = 0; sub < baked.subMeshCount; sub++)
 					{
-						float hw_sum = 0f;
-						for (int k = 0; k < 3; k++)
+						sub_tris[sub] = new System.Collections.Generic.List<int>();
+						int[] tris = baked.GetTriangles(sub);
+						for (int t = 0; t + 2 < tris.Length; t += 3)
 						{
-							BoneWeight w = weights[tris[t+k]];
-							if (w.boneIndex0 == bone_idx) hw_sum += w.weight0;
-							if (w.boneIndex1 == bone_idx) hw_sum += w.weight1;
-							if (w.boneIndex2 == bone_idx) hw_sum += w.weight2;
-							if (w.boneIndex3 == bone_idx) hw_sum += w.weight3;
-						}
-						if (hw_sum < 0.75f) continue;
-						for (int k = 0; k < 3; k++)
-						{
-							int vi = tris[t+k];
-							if (!remap.ContainsKey(vi))
+							float hw_sum = 0f;
+							for (int k = 0; k < 3; k++)
 							{
-								remap[vi] = nv.Count;
-								nv.Add(smr.transform.TransformPoint(verts[vi]) - head_pos);
-								nn.Add(norms.Length > vi ? smr.transform.TransformDirection(norms[vi]) : Vector3.up);
-								nu.Add(uvs.Length > vi ? uvs[vi] : Vector2.zero);
+								BoneWeight w = weights[tris[t+k]];
+								if (w.boneIndex0 == bone_idx) hw_sum += w.weight0;
+								if (w.boneIndex1 == bone_idx) hw_sum += w.weight1;
+								if (w.boneIndex2 == bone_idx) hw_sum += w.weight2;
+								if (w.boneIndex3 == bone_idx) hw_sum += w.weight3;
 							}
-							sub_tris[sub].Add(remap[vi]);
+							if (hw_sum < 0.75f) continue;
+							for (int k = 0; k < 3; k++)
+							{
+								int vi = tris[t+k];
+								if (!remap.ContainsKey(vi))
+								{
+									remap[vi] = nv.Count;
+									nv.Add(smr.transform.TransformPoint(verts[vi]) - head_pos);
+									nn.Add(norms.Length > vi ? smr.transform.TransformDirection(norms[vi]) : Vector3.up);
+									nu.Add(uvs.Length > vi ? uvs[vi] : Vector2.zero);
+								}
+								sub_tris[sub].Add(remap[vi]);
+							}
 						}
 					}
+					if (nv.Count == 0) continue;
+					Mesh m = new Mesh();
+					m.vertices = nv.ToArray();
+					m.normals = nn.ToArray();
+					m.uv = nu.ToArray();
+					m.subMeshCount = baked.subMeshCount;
+					for (int sub = 0; sub < baked.subMeshCount; sub++) m.SetTriangles(sub_tris[sub].ToArray(), sub);
+					m.RecalculateBounds();
+					GameObject part = new GameObject("HeadPart" + s);
+					part.transform.parent = root.transform;
+					part.transform.localPosition = Vector3.zero;
+					part.transform.localRotation = Quaternion.identity;
+					part.transform.localScale = Vector3.one;
+					MeshFilter mf = part.AddComponent<MeshFilter>();
+					mf.sharedMesh = m;
+					MeshRenderer mr = part.AddComponent<MeshRenderer>();
+					mr.sharedMaterials = smr.sharedMaterials;
+					made++;
 				}
-				if (nv.Count == 0) continue;
-				Mesh m = new Mesh();
-				m.vertices = nv.ToArray();
-				m.normals = nn.ToArray();
-				m.uv = nu.ToArray();
-				m.subMeshCount = baked.subMeshCount;
-				for (int sub = 0; sub < baked.subMeshCount; sub++) m.SetTriangles(sub_tris[sub].ToArray(), sub);
-				m.RecalculateBounds();
-				GameObject part = new GameObject("HeadPart" + s);
-				part.transform.parent = root.transform;
-				part.transform.localPosition = Vector3.zero;
-				part.transform.localRotation = Quaternion.identity;
-				part.transform.localScale = Vector3.one;
-				MeshFilter mf = part.AddComponent<MeshFilter>();
-				mf.mesh = m;
-				MeshRenderer mr = part.AddComponent<MeshRenderer>();
-				mr.materials = smr.materials;
-				made++;
+				finally
+				{
+					smr.updateWhenOffscreen = update_when_offscreen;
+					Object.Destroy(baked);
+				}
 			}
 		}
 		if (made == 0)
@@ -1785,6 +1822,7 @@ public class PlayerController : ObjectController
 
 	public override void Rebirth()
 	{
+		death_blood_done = false;
 		avatar_data.cur_hp = avatar_data.hp_capacity;
 		avatar_data.cur_hp = Mathf.Clamp(avatar_data.cur_hp, 0f, avatar_data.hp_capacity);
 		UpdateHpBar();

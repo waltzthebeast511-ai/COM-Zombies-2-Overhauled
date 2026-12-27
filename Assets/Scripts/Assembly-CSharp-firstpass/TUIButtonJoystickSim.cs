@@ -63,7 +63,7 @@ public class TUIButtonJoystickSim : TUIButton
                 Show();
                 PostEvent(this, 2, num4, num5, null);
             }
-            else if (input.inputType == TUIInputType.Ended)
+            else if (input.inputType == TUIInputType.Ended || input.inputType == TUIInputType.Canceled)
             {
                 m_bPressed = false;
                 m_iFingerId = -1;

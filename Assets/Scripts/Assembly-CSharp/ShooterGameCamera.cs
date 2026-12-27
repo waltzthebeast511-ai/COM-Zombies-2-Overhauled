@@ -187,7 +187,7 @@ public class ShooterGameCamera : MonoBehaviour
 				camera_trans.position = player.TransformPoint(3f * Mathf.Sin((num3 - 1.7f) * 0.3f), 2f, 3f * Mathf.Cos((num3 - 1.7f) * 0.3f));
 				camera_trans.LookAt(player);
 			}
-			GameSceneController.Instance.input_controller.ResetInput();
+			GameSceneController.Instance.input_controller.ResetFrameInput();
 		}
 	}
 
