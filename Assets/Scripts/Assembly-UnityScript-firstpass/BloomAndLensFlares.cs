@@ -1,6 +1,6 @@
 using System;
 using UnityEngine;
-#pragma warning disable CS0618 // Type or member is obsolete
+
 [Serializable]
 [RequireComponent(typeof(Camera))]
 [AddComponentMenu("Image Effects/BloomAndFlares (3.5, Deprecated)")]
@@ -98,7 +98,7 @@ public class BloomAndLensFlares : PostEffectsBase
 		blurWidth = 1f;
 	}
 
-	public new bool CheckResources()
+	public bool CheckResources()
 	{
 		CheckSupport(false);
 		screenBlend = CheckShaderAndCreateMaterial(screenBlendShader, screenBlend);
@@ -128,7 +128,7 @@ public class BloomAndLensFlares : PostEffectsBase
 			bool num = source.format == RenderTextureFormat.ARGBHalf;
 			if (num)
 			{
-				num = GetComponent<Camera>().hdr;
+				num = GetComponent<Camera>().allowHDR;
 			}
 			doHdr = num;
 		}
@@ -288,7 +288,7 @@ public class BloomAndLensFlares : PostEffectsBase
 		}
 	}
 
-	public new void Main()
+	public void Main()
 	{
 	}
 }
