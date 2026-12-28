@@ -237,22 +237,22 @@ public class PlatformInputController : MonoBehaviour
 				lastFireTouch = input.position;
 			}
 		}
-		else if (input.inputType == TUIInputType.Moved || input.inputType == TUIInputType.Stationary)
+		else if (input.inputType == TUIInputType.Moved)
 		{
 			if (shootingTouchFingerId == input.fingerId)
 			{
+				// Arena edit: drag aims camera only, do not fire while dragging.
 				Vector2 vector = input.position - lastFireTouch;
-				if (Fire)
-				{
-					rotationX = vector.x * SensitivityVal * sensitivity_fire;
-					rotationY = vector.y * SensitivityVal * sensitivity_fire;
-				}
-				else
-				{
-					rotationX = vector.x * SensitivityVal;
-					rotationY = vector.y * SensitivityVal;
-				}
+				rotationX = vector.x * SensitivityVal * sensitivity_fire;
+				rotationY = vector.y * SensitivityVal * sensitivity_fire;
 				lastFireTouch = input.position;
+				is_primary_fire = false;
+			}
+		}
+		else if (input.inputType == TUIInputType.Stationary)
+		{
+			if (shootingTouchFingerId == input.fingerId)
+			{
 				is_primary_fire = is_primary_fire_this_time;
 				if (is_primary_fire) GameSceneController.Instance.player_controller.CheckFireWeapon();
 			}
